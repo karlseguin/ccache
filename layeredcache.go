@@ -338,7 +338,7 @@ func (c *LayeredCache[T]) gc() int {
 		prev := item.prev
 		if !c.tracking || atomic.LoadInt32(&item.refCount) == 0 {
 
-			c.bucket(item.group).delete(item.group, item.key)
+			c.bucket(item.group).deleteItem(item)
 			itemSize := item.size
 			c.size -= itemSize
 			prunedSize += itemSize
