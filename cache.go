@@ -123,7 +123,10 @@ func (c *Cache[T]) Set(key string, value T, duration time.Duration) {
 
 // Setnx set the value in the cache for the specified duration if not exists
 func (c *Cache[T]) Setnx(key string, value T, duration time.Duration) {
-	c.bucket(key).setnx(key, value, duration, false)
+	item, existing := c.bucket(key).setnx(key, value, duration, false)
+	if !existing {
+		c.promotables <- item
+	}
 }
 
 // Setnx2 set the value in the cache for the specified duration if not exists
