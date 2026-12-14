@@ -101,9 +101,11 @@ func (b *bucket[T]) remove(key string) *Item[T] {
 	return item
 }
 
-func (b *bucket[T]) delete(key string) {
+func (b *bucket[T]) deleteItem(item *Item[T]) {
 	b.Lock()
-	delete(b.lookup, key)
+	if b.lookup[item.key] == item {
+		delete(b.lookup, item.key)
+	}
 	b.Unlock()
 }
 

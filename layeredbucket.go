@@ -61,14 +61,10 @@ func (b *layeredBucket[T]) remove(primary, secondary string) *Item[T] {
 	return bucket.remove(secondary)
 }
 
-func (b *layeredBucket[T]) delete(primary, secondary string) {
-	b.RLock()
-	bucket, exists := b.buckets[primary]
-	b.RUnlock()
-	if !exists {
-		return
+func (b *layeredBucket[T]) deleteItem(item *Item[T]) {
+	if bucket := b.getSecondaryBucket(item.group); bucket != nil {
+		bucket.deleteItem(item)
 	}
-	bucket.delete(secondary)
 }
 
 func (b *layeredBucket[T]) deletePrefix(primary, prefix string, deletables chan *Item[T]) int {

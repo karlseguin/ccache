@@ -606,3 +606,38 @@ func forEachKeys[T any](cache *Cache[T]) []string {
 	sort.Strings(keys)
 	return keys
 }
+
+func Test_PruneKeepsReplacementWithSameKey(t *testing.T) {
+	t.Run("cache", func(t *testing.T) {
+		cache := New(Configure[string]())
+		defer cache.Stop()
+		cache.Set("key", "old", time.Minute)
+		cache.SyncUpdates()
+
+		// Match the point in Set after updating the map but before notifying the worker.
+		replacement, _ := cache.bucket("key").set("key", "new", time.Minute, false)
+		cache.SetMaxSize(0)
+		if got := cache.GetWithoutPromote("key"); got != replacement {
+			t.Fatal("pruning a stale item removed the replacement")
+		}
+		if got := cache.GetSize(); got != 0 {
+			t.Fatalf("stale item still counts toward size: %d", got)
+		}
+	})
+
+	t.Run("layered cache", func(t *testing.T) {
+		cache := Layered(Configure[string]())
+		defer cache.Stop()
+		cache.Set("group", "key", "old", time.Minute)
+		cache.SyncUpdates()
+
+		replacement, _ := cache.bucket("group").set("group", "key", "new", time.Minute, false)
+		cache.SetMaxSize(0)
+		if got := cache.GetWithoutPromote("group", "key"); got != replacement {
+			t.Fatal("pruning a stale item removed the replacement")
+		}
+		if got := cache.GetSize(); got != 0 {
+			t.Fatalf("stale item still counts toward size: %d", got)
+		}
+	})
+}

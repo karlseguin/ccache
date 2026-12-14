@@ -20,7 +20,7 @@ func Test_Bucket_GetHitFromBucket(t *testing.T) {
 
 func Test_Bucket_DeleteItemFromBucket(t *testing.T) {
 	bucket := testBucket()
-	bucket.delete("power")
+	bucket.deleteItem(bucket.get("power"))
 	assert.Nil(t, bucket.get("power"))
 }
 
