@@ -33,6 +33,39 @@ func Test_Setnx(t *testing.T) {
 	assert.Equal(t, cache.ItemCount(), 1)
 }
 
+func Test_SetnxRespectsMaxSize(t *testing.T) {
+	cache := New(Configure[int]().MaxSize(5).PercentToPrune(1))
+	defer cache.Stop()
+
+	for i := 0; i < 7; i++ {
+		cache.Setnx(strconv.Itoa(i), i, time.Minute)
+	}
+	cache.SyncUpdates()
+	assert.Equal(t, cache.Get("0"), nil)
+	assert.Equal(t, cache.Get("1"), nil)
+	assert.Equal(t, cache.Get("2").Value(), 2)
+	assert.Equal(t, cache.ItemCount(), 5)
+	assert.Equal(t, cache.GetDropped(), 2)
+}
+
+func Test_SetnxUpdatesSize(t *testing.T) {
+	cache := New(Configure[*SizedItem]())
+	defer cache.Stop()
+
+	cache.Setnx("a", &SizedItem{0, 3}, time.Minute)
+	cache.SyncUpdates()
+	assert.Equal(t, cache.GetSize(), 3)
+
+	// existing key: no new item, size unchanged
+	cache.Setnx("a", &SizedItem{0, 5}, time.Minute)
+	cache.SyncUpdates()
+	assert.Equal(t, cache.GetSize(), 3)
+
+	cache.Delete("a")
+	cache.SyncUpdates()
+	assert.Equal(t, cache.GetSize(), 0)
+}
+
 func Test_Extend(t *testing.T) {
 	cache := New(Configure[string]())
 	defer cache.Stop()
