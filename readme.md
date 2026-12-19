@@ -28,20 +28,43 @@ var cache = ccache.New(ccache.Configure[string]())
 
 ```go
 // creates a cache with int values
-var cache = ccache.New(ccache.Configure[int]().MaxSize(1000).ItemsToPrune(100))
+var cache = ccache.New(ccache.Configure[int]().MaxSize(1000).PercentToPrune(10))
 ```
 
 The most likely configuration options to tweak are:
 
-* `MaxSize(int)` - the maximum number size  to store in the cache (default: 5000)
+* `MaxSize(int64)` - the size limit used by the eviction worker (default: 5000)
 * `GetsPerPromote(int)` - the number of times an item is fetched before we promote it. For large caches with long TTLs, it normally isn't necessary to promote an item after every fetch (default: 3)
-* `PercentToPrune(int)` - the percentage, relative to `MaxSize`, to prune when the cache is full (default: 10)
+* `PercentToPrune(uint8)` - the percentage, relative to `MaxSize`, to prune when the cache is full (default: 10)
 
 Configurations that change the internals of the cache, which aren't as likely to need tweaking:
 
 * `Buckets` - ccache shards its internal map to provide a greater amount of concurrency. Must be a power of 2 (default: 16).
 * `PromoteBuffer(int)` - the size of the buffer to use to queue promotions (default: 1024)
 * `DeleteBuffer(int)` the size of the buffer to use to queue deletions (default: 1024)
+
+### When does eviction happen?
+
+`Set` writes to a bucket before the background worker updates the LRU list.
+With `MaxSize(3)`, a fourth insert can return while `ItemCount()` still
+reports four entries. In a test, call `SyncUpdates()` before checking which
+entries remain:
+
+```go
+cache := ccache.New(ccache.Configure[int]().MaxSize(3))
+defer cache.Stop()
+
+for _, key := range []string{"a", "b", "c", "d"} {
+	cache.Set(key, 1, time.Minute)
+}
+cache.SyncUpdates()
+fmt.Println(cache.ItemCount())     // 3
+fmt.Println(cache.Get("a") == nil) // true
+```
+
+`SyncUpdates` waits for updates already queued by the calling goroutine.
+Other goroutines can still modify the cache. The number of entries removed
+depends on their sizes and `PercentToPrune`.
 
 ## Usage
 
