@@ -641,3 +641,32 @@ func Test_PruneKeepsReplacementWithSameKey(t *testing.T) {
 		}
 	})
 }
+
+func Test_PruneWhileTrackingGetIsInProgress(t *testing.T) {
+	check := func(t *testing.T, item *Item[string], shrink func(int64)) {
+		t.Helper()
+		// Pause TrackingGet after Get, then let the worker prune the item.
+		if item == nil {
+			t.Fatal("missing item before pruning")
+		}
+		shrink(0)
+		if item.track() != nil {
+			t.Fatal("acquired a reference after pruning")
+		}
+	}
+
+	t.Run("cache", func(t *testing.T) {
+		cache := New(Configure[string]().Track())
+		defer cache.Stop()
+		cache.Set("key", "value", time.Minute)
+		cache.SyncUpdates()
+		check(t, cache.Get("key"), cache.SetMaxSize)
+	})
+	t.Run("layered cache", func(t *testing.T) {
+		cache := Layered(Configure[string]().Track())
+		defer cache.Stop()
+		cache.Set("group", "key", "value", time.Minute)
+		cache.SyncUpdates()
+		check(t, cache.Get("group", "key"), cache.SetMaxSize)
+	})
+}

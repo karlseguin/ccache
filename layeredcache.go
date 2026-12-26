@@ -3,7 +3,6 @@ package ccache
 
 import (
 	"hash/fnv"
-	"sync/atomic"
 	"time"
 )
 
@@ -110,12 +109,7 @@ func (c *LayeredCache[T]) GetOrCreateSecondaryCache(primary string) *SecondaryCa
 // Used when the cache was created with the Track() configuration option.
 // Avoid otherwise
 func (c *LayeredCache[T]) TrackingGet(primary, secondary string) TrackedItem[T] {
-	item := c.Get(primary, secondary)
-	if item == nil {
-		return nil
-	}
-	item.track()
-	return item
+	return c.Get(primary, secondary).track()
 }
 
 // Set the value in the cache for the specified duration
@@ -336,8 +330,7 @@ func (c *LayeredCache[T]) gc() int {
 			return dropped
 		}
 		prev := item.prev
-		if !c.tracking || atomic.LoadInt32(&item.refCount) == 0 {
-
+		if !c.tracking || item.tryPrune() {
 			c.bucket(item.group).deleteItem(item)
 			itemSize := item.size
 			c.size -= itemSize

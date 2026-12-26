@@ -63,10 +63,5 @@ func (s *SecondaryCache[T]) Replace(secondary string, value T) bool {
 // Track a secondary key.
 // The semantics are the same as for LayeredCache.TrackingGet
 func (c *SecondaryCache[T]) TrackingGet(secondary string) TrackedItem[T] {
-	item := c.Get(secondary)
-	if item == nil {
-		return nil
-	}
-	item.track()
-	return item
+	return c.Get(secondary).track()
 }
