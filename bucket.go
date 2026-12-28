@@ -116,12 +116,6 @@ func (b *bucket[T]) deleteItem(item *Item[T]) {
 // 2 - Do a second iteration, under write lock, for the matched results to do
 //     the actual deletion
 
-// Also, this is the only place where the Bucket is aware of cache detail: the
-// deletables channel. Passing it here lets us avoid iterating over matched items
-// again in the cache. Further, we pass item to deletables BEFORE actually removing
-// the item from the map. I'm pretty sure this is 100% fine, but it is unique.
-// (We do this so that the write to the channel is under the read lock and not the
-// write lock)
 func (b *bucket[T]) deleteFunc(matches func(key string, item *Item[T]) bool, deletables chan *Item[T]) int {
 	lookup := b.lookup
 	items := make([]*Item[T], 0)
@@ -129,7 +123,6 @@ func (b *bucket[T]) deleteFunc(matches func(key string, item *Item[T]) bool, del
 	b.RLock()
 	for key, item := range lookup {
 		if matches(key, item) {
-			deletables <- item
 			items = append(items, item)
 		}
 	}
@@ -145,6 +138,11 @@ func (b *bucket[T]) deleteFunc(matches func(key string, item *Item[T]) bool, del
 		delete(lookup, item.key)
 	}
 	b.Unlock()
+
+	// The worker draining deletables may need this bucket's write lock for eviction.
+	for _, item := range items {
+		deletables <- item
+	}
 	return len(items)
 }
 
