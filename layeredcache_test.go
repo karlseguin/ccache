@@ -581,3 +581,24 @@ func forEachKeysLayered[T any](cache *LayeredCache[T], primary string) []string 
 	sort.Strings(keys)
 	return keys
 }
+
+func Test_LayeredCache_ClearDuringSet(t *testing.T) {
+	cache := Layered[int](Configure[int]())
+	defer cache.Stop()
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 50000; i++ {
+			cache.Set("p", strconv.Itoa(i%500), i, time.Minute)
+		}
+	}()
+	for {
+		select {
+		case <-done:
+			return
+		default:
+			cache.Clear()
+		}
+	}
+}

@@ -122,7 +122,10 @@ func (b *layeredBucket[T]) forEachFunc(primary string, matches func(key string, 
 // we expect the caller to have acquired a write lock
 func (b *layeredBucket[T]) clear() {
 	for _, bucket := range b.buckets {
+		// Set and SecondaryCache change a bucket while holding only its own lock
+		bucket.Lock()
 		bucket.clear()
+		bucket.Unlock()
 	}
 	b.buckets = make(map[string]*bucket[T])
 }
