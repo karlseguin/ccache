@@ -263,6 +263,65 @@ func Test_LayeredCache_GetWithoutPromoteDoesNotPromote(t *testing.T) {
 	assert.Equal(t, cache.Get("11", "a").Value(), 11)
 }
 
+func Test_LayeredCache_DeleteAllDuringEviction(t *testing.T) {
+	evicting := make(chan struct{})
+	resume := make(chan struct{})
+	cache := Layered(Configure[int]().
+		Buckets(1).
+		MaxSize(3).
+		PercentToPrune(50).
+		DeleteBuffer(0).
+		OnDelete(func(item *Item[int]) {
+			if item.Key() == "first" {
+				close(evicting)
+				<-resume
+			}
+		}))
+
+	// Inserting the fourth item evicts the two oldest entries.
+	cache.Set("p", "first", 1, time.Minute)
+	cache.Set("p", "second", 2, time.Minute)
+	cache.Set("p", "third", 3, time.Minute)
+	cache.Set("p", "fourth", 4, time.Minute)
+	<-evicting
+
+	done := make(chan bool)
+	go func() {
+		done <- cache.DeleteAll("p")
+	}()
+
+	// Wait for DeleteAll to empty the bucket. It can't finish until the worker,
+	// which is paused in OnDelete, receives the items. If DeleteAll holds the lock
+	// while sending, TryRLock keeps failing and we give up after the deadline.
+	bucket := cache.bucket("p").getSecondaryBucket("p")
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		if bucket.TryRLock() {
+			count := len(bucket.lookup)
+			bucket.RUnlock()
+			if count == 0 {
+				break
+			}
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("DeleteAll held the bucket lock while sending to deletables")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	close(resume)
+
+	select {
+	case deleted := <-done:
+		defer cache.Stop()
+		cache.SyncUpdates()
+		assert.Equal(t, deleted, true)
+		assert.Equal(t, cache.ItemCount(), 0)
+		assert.Equal(t, cache.GetSize(), int64(0))
+	case <-time.After(2 * time.Second):
+		t.Fatal("DeleteAll blocked during eviction")
+	}
+}
+
 func Test_LayeredCache_TrackerDoesNotCleanupHeldInstance(t *testing.T) {
 	cache := Layered(Configure[int]().MaxSize(10).PercentToPrune(10).Track())
 	defer cache.Stop()

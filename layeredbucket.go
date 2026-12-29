@@ -96,16 +96,18 @@ func (b *layeredBucket[T]) deleteAll(primary string, deletables chan *Item[T]) b
 	}
 
 	bucket.Lock()
-	defer bucket.Unlock()
-
-	if l := len(bucket.lookup); l == 0 {
-		return false
-	}
+	items := make([]*Item[T], 0, len(bucket.lookup))
 	for key, item := range bucket.lookup {
 		delete(bucket.lookup, key)
+		items = append(items, item)
+	}
+	bucket.Unlock()
+
+	// The worker draining deletables may need this bucket's write lock for eviction.
+	for _, item := range items {
 		deletables <- item
 	}
-	return true
+	return len(items) > 0
 }
 
 func (b *layeredBucket[T]) forEachFunc(primary string, matches func(key string, item *Item[T]) bool) {
