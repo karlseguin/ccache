@@ -5,7 +5,7 @@ import "time"
 type SecondaryCache[T any] struct {
 	primary string
 	bucket  *bucket[T]
-	pCache *LayeredCache[T]
+	pCache  *LayeredCache[T]
 }
 
 // Get the secondary key.
