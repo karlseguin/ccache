@@ -133,17 +133,25 @@ func (b *bucket[T]) deleteFunc(matches func(key string, item *Item[T]) bool, del
 		return 0
 	}
 
+	// A matched item may have been replaced or removed after the read lock
+	// was released. Only delete (and report) items that are still the ones
+	// stored under their key, so a replacement is never deleted in place of
+	// the item that actually matched.
+	deleted := items[:0]
 	b.Lock()
 	for _, item := range items {
-		delete(lookup, item.key)
+		if lookup[item.key] == item {
+			delete(lookup, item.key)
+			deleted = append(deleted, item)
+		}
 	}
 	b.Unlock()
 
 	// The worker draining deletables may need this bucket's write lock for eviction.
-	for _, item := range items {
+	for _, item := range deleted {
 		deletables <- item
 	}
-	return len(items)
+	return len(deleted)
 }
 
 func (b *bucket[T]) deletePrefix(prefix string, deletables chan *Item[T]) int {

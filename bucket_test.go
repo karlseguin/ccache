@@ -54,3 +54,26 @@ func testBucket() *bucket[string] {
 func assertValue(t *testing.T, item *Item[string], expected string) {
 	assert.Equal(t, item.value, expected)
 }
+
+func Test_Bucket_DeleteFuncDoesNotDeleteReplacement(t *testing.T) {
+	bucket := testBucket()
+	deletables := make(chan *Item[string], 1)
+	replaced := make(chan struct{})
+
+	count := bucket.deleteFunc(func(key string, item *Item[string]) bool {
+		// Queue a replacement for the matched key while deleteFunc still
+		// holds the read lock. The replacement lands before deleteFunc
+		// takes the write lock to remove its matches.
+		go func() {
+			defer close(replaced)
+			bucket.set(key, "9001", time.Minute, false)
+		}()
+		time.Sleep(100 * time.Millisecond)
+		return true
+	}, deletables)
+	<-replaced
+
+	assert.Equal(t, count, 0)
+	assertValue(t, bucket.get("power"), "9001")
+	assert.Equal(t, len(deletables), 0)
+}
