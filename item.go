@@ -66,8 +66,27 @@ func (i *Item[T]) Value() T {
 	return i.value
 }
 
-func (i *Item[T]) track() {
-	atomic.AddInt32(&i.refCount, 1)
+// A lookup and the pruner must compete for the same zero reference count.
+// Once pruning wins, even a lookup that already read the item must miss.
+const prunedRefCount int32 = -1
+
+func (i *Item[T]) track() TrackedItem[T] {
+	if i == nil {
+		return nil
+	}
+	for {
+		refs := atomic.LoadInt32(&i.refCount)
+		if refs == prunedRefCount {
+			return nil
+		}
+		if atomic.CompareAndSwapInt32(&i.refCount, refs, refs+1) {
+			return i
+		}
+	}
+}
+
+func (i *Item[T]) tryPrune() bool {
+	return atomic.CompareAndSwapInt32(&i.refCount, 0, prunedRefCount)
 }
 
 func (i *Item[T]) Release() {

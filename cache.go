@@ -3,7 +3,6 @@ package ccache
 
 import (
 	"hash/fnv"
-	"sync/atomic"
 	"time"
 )
 
@@ -102,12 +101,7 @@ func (c *Cache[T]) GetWithoutPromote(key string) *Item[T] {
 // Used when the cache was created with the Track() configuration option.
 // Avoid otherwise
 func (c *Cache[T]) TrackingGet(key string) TrackedItem[T] {
-	item := c.Get(key)
-	if item == nil {
-		return nil
-	}
-	item.track()
-	return item
+	return c.Get(key).track()
 }
 
 // Used when the cache was created with the Track() configuration option.
@@ -374,7 +368,7 @@ func (c *Cache[T]) gc() int {
 			return dropped
 		}
 		prev := item.prev
-		if !c.tracking || atomic.LoadInt32(&item.refCount) == 0 {
+		if !c.tracking || item.tryPrune() {
 			c.bucket(item.key).deleteItem(item)
 			itemSize := item.size
 			c.size -= itemSize
