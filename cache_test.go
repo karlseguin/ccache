@@ -126,6 +126,53 @@ func Test_CacheDeletesAFunc(t *testing.T) {
 	assert.Equal(t, cache.ItemCount(), 2)
 }
 
+func Test_DeleteFuncDuringEviction(t *testing.T) {
+	evicting := make(chan struct{})
+	matched := make(chan struct{})
+	cache := New(Configure[int]().
+		Buckets(1).
+		MaxSize(3).
+		PercentToPrune(50).
+		DeleteBuffer(0).
+		OnDelete(func(item *Item[int]) {
+			if item.Key() == "first" {
+				close(evicting)
+				<-matched
+			}
+		}))
+
+	// Inserting the fourth item evicts the two oldest entries.
+	cache.Set("first", 1, time.Minute)
+	cache.Set("second", 2, time.Minute)
+	cache.Set("drop", 3, time.Minute)
+	cache.Set("keep", 4, time.Minute)
+	<-evicting
+
+	done := make(chan int)
+	go func() {
+		done <- cache.DeleteFunc(func(key string, _ *Item[int]) bool {
+			if key != "drop" {
+				return false
+			}
+			// Resume eviction while the matcher holds the only bucket's read lock.
+			close(matched)
+			return true
+		})
+	}()
+
+	select {
+	case count := <-done:
+		defer cache.Stop()
+		cache.SyncUpdates()
+		assert.Equal(t, count, 1)
+		assert.Equal(t, cache.ItemCount(), 1)
+		assert.Equal(t, cache.GetSize(), int64(1))
+		assert.Equal(t, cache.Get("keep").Value(), 4)
+	case <-time.After(2 * time.Second):
+		t.Fatal("DeleteFunc blocked during eviction")
+	}
+}
+
 func Test_CacheOnDeleteCallbackCalled(t *testing.T) {
 	onDeleteFnCalled := int32(0)
 	onDeleteFn := func(item *Item[string]) {
