@@ -101,8 +101,9 @@ func (c *LayeredCache[T]) GetOrCreateSecondaryCache(primary string) *SecondaryCa
 	}
 	primaryBkt.Unlock()
 	return &SecondaryCache[T]{
-		bucket: bkt,
-		pCache: c,
+		primary: primary,
+		bucket:  bkt,
+		pCache:  c,
 	}
 }
 
