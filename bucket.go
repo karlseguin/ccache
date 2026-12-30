@@ -84,8 +84,13 @@ func (b *bucket[T]) setnx2(key string, f func() T, duration time.Duration, track
 }
 
 func (b *bucket[T]) set(key string, value T, duration time.Duration, track bool) (*Item[T], *Item[T]) {
+	return b.setWithGroup("", key, value, duration, track)
+}
+
+func (b *bucket[T]) setWithGroup(group, key string, value T, duration time.Duration, track bool) (*Item[T], *Item[T]) {
 	expires := time.Now().Add(duration).UnixNano()
 	item := newItem(key, value, expires, track)
+	item.group = group
 	b.Lock()
 	existing := b.lookup[key]
 	b.lookup[key] = item

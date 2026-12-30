@@ -114,3 +114,22 @@ func Test_SecondaryCache_TrackerDoesNotCleanupHeldInstance(t *testing.T) {
 	cache.GC()
 	assert.Equal(t, cache.Get("0", "a"), nil)
 }
+
+func Test_SecondaryCache_SetItemsAreRemovedOnGC(t *testing.T) {
+	cache := Layered(Configure[string]().MaxSize(2).PercentToPrune(100))
+	defer cache.Stop()
+
+	sCache := cache.GetOrCreateSecondaryCache("spice")
+	sCache.Set("flow", "a value", time.Minute)
+	sCache.Set("worm", "shai-hulud", time.Minute)
+	cache.SyncUpdates()
+
+	cache.GC()
+
+	assert.Equal(t, cache.GetSize(), int64(0))
+	assert.Equal(t, cache.ItemCount(), 0)
+	assert.Equal(t, cache.Get("spice", "flow"), nil)
+	assert.Equal(t, sCache.Get("flow"), nil)
+	assert.Equal(t, cache.Get("spice", "worm"), nil)
+	assert.Equal(t, sCache.Get("worm"), nil)
+}
