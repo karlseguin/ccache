@@ -58,6 +58,23 @@ func Test_SecondaryCache_DeletesAreReflectedInBothCaches(t *testing.T) {
 	assert.Equal(t, sCache.Get("sister"), nil)
 }
 
+func Test_SecondaryCache_PromotedItemsDontGetPruned(t *testing.T) {
+	cache := Layered(Configure[int]().MaxSize(10).PercentToPrune(10).GetsPerPromote(1))
+	defer cache.Stop()
+
+	for i := 0; i < 10; i++ {
+		cache.Set("spice", strconv.Itoa(i), i, time.Minute)
+	}
+	cache.SyncUpdates()
+
+	sCache := cache.GetOrCreateSecondaryCache("spice")
+	sCache.Get("0")
+	cache.SyncUpdates()
+	cache.GC()
+	assert.Equal(t, sCache.Get("1"), nil)
+	assert.Equal(t, sCache.Get("0").Value(), 0)
+}
+
 func Test_SecondaryCache_ReplaceDoesNothingIfKeyDoesNotExist(t *testing.T) {
 	cache := newLayered[string]()
 
