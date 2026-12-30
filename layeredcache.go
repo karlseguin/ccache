@@ -134,15 +134,14 @@ func (c *LayeredCache[T]) Replace(primary, secondary string, value T) bool {
 	return true
 }
 
-// Attempts to get the value from the cache and calles fetch on a miss.
-// If fetch returns an error, no value is cached and the error is returned back
-// to the caller.
+// Fetch calls fetch if the item is missing or expired.
+// If fetch fails, Fetch returns the error without replacing the cached item.
 // Note that Fetch merely calls the public Get and Set functions. If you want
 // a different Fetch behavior, such as thundering herd protection or returning
 // expired items, implement it in your application.
 func (c *LayeredCache[T]) Fetch(primary, secondary string, duration time.Duration, fetch func() (T, error)) (*Item[T], error) {
 	item := c.Get(primary, secondary)
-	if item != nil {
+	if item != nil && !item.Expired() {
 		return item, nil
 	}
 	value, err := fetch()

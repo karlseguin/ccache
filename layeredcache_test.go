@@ -46,6 +46,20 @@ func Test_LayedCache_SetsMultipleValueWithinTheSameLayer(t *testing.T) {
 	assert.Equal(t, cache.ItemCount(), 3)
 }
 
+func Test_LayeredCache_FetchesExpiredItems(t *testing.T) {
+	cache := newLayered[string]()
+	defer cache.Stop()
+
+	cache.Set("spice", "flow", "old", -time.Minute)
+	assert.True(t, cache.Get("spice", "flow").Expired())
+
+	item, err := cache.Fetch("spice", "flow", time.Minute, func() (string, error) { return "fresh", nil })
+	assert.Nil(t, err)
+	assert.Equal(t, item.Value(), "fresh")
+	assert.False(t, item.Expired())
+	assert.Equal(t, cache.Get("spice", "flow"), item)
+}
+
 func Test_LayedCache_ReplaceDoesNothingIfKeyDoesNotExist(t *testing.T) {
 	cache := newLayered[string]()
 	defer cache.Stop()
