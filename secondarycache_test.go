@@ -1,6 +1,7 @@
 package ccache
 
 import (
+	"errors"
 	"strconv"
 	"testing"
 	"time"
@@ -90,6 +91,27 @@ func Test_SecondaryCache_FetchReturnsANewValue(t *testing.T) {
 	sCache := cache.GetOrCreateSecondaryCache("spice")
 	val, _ := sCache.Fetch("flow", time.Minute, func() (string, error) { return "a fetched value", nil })
 	assert.Equal(t, val.Value(), "a fetched value")
+}
+
+func Test_SecondaryCache_FetchesExpiredItems(t *testing.T) {
+	cache := newLayered[string]()
+	defer cache.Stop()
+
+	sCache := cache.GetOrCreateSecondaryCache("spice")
+	old := sCache.Set("flow", "old", -time.Minute)
+	assert.True(t, old.Expired())
+
+	failure := errors.New("refresh failed")
+	item, err := sCache.Fetch("flow", time.Minute, func() (string, error) { return "", failure })
+	assert.Error(t, err, failure)
+	assert.Nil(t, item)
+	assert.Equal(t, cache.Get("spice", "flow"), old)
+
+	item, err = sCache.Fetch("flow", time.Minute, func() (string, error) { return "fresh", nil })
+	assert.Nil(t, err)
+	assert.Equal(t, item.Value(), "fresh")
+	assert.False(t, item.Expired())
+	assert.Equal(t, cache.Get("spice", "flow"), item)
 }
 
 func Test_SecondaryCache_TrackerDoesNotCleanupHeldInstance(t *testing.T) {

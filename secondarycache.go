@@ -28,7 +28,7 @@ func (s *SecondaryCache[T]) Set(secondary string, value T, duration time.Duratio
 // The semantics are the same as for LayeredCache.Fetch
 func (s *SecondaryCache[T]) Fetch(secondary string, duration time.Duration, fetch func() (T, error)) (*Item[T], error) {
 	item := s.Get(secondary)
-	if item != nil {
+	if item != nil && !item.Expired() {
 		return item, nil
 	}
 	value, err := fetch()
