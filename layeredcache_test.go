@@ -602,3 +602,43 @@ func Test_LayeredCache_ClearDuringSet(t *testing.T) {
 		}
 	}
 }
+
+func Test_LayeredCache_ClearDuringCallback(t *testing.T) {
+	uses := map[string]func(cache *LayeredCache[int]){
+		"Get":     func(cache *LayeredCache[int]) { cache.Get("b", "1") },
+		"GetSize": func(cache *LayeredCache[int]) { cache.GetSize() },
+		"Clear":   func(cache *LayeredCache[int]) { cache.Clear() },
+	}
+	iterators := map[string]func(cache *LayeredCache[int], fn func(string, *Item[int]) bool){
+		"ForEachFunc": func(cache *LayeredCache[int], fn func(string, *Item[int]) bool) { cache.ForEachFunc("a", fn) },
+		"DeleteFunc":  func(cache *LayeredCache[int], fn func(string, *Item[int]) bool) { cache.DeleteFunc("a", fn) },
+	}
+	for useName, use := range uses {
+		for iteratorName, iterate := range iterators {
+			use, iterate := use, iterate
+			t.Run(iteratorName+"/"+useName, func(t *testing.T) {
+				cache := Layered[int](Configure[int]())
+				cache.Set("a", "1", 1, time.Minute)
+				cache.Set("b", "1", 2, time.Minute)
+				cache.SyncUpdates()
+
+				done := make(chan struct{})
+				go func() {
+					defer close(done)
+					iterate(cache, func(key string, item *Item[int]) bool {
+						go cache.Clear()
+						time.Sleep(20 * time.Millisecond) // let Clear reach the bucket
+						use(cache)
+						return true
+					})
+				}()
+				select {
+				case <-done:
+					cache.Stop()
+				case <-time.After(5 * time.Second):
+					t.Fatal("deadlock")
+				}
+			})
+		}
+	}
+}
