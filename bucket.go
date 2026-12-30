@@ -17,16 +17,24 @@ func (b *bucket[T]) itemCount() int {
 	return len(b.lookup)
 }
 
+// The lock is not held while matches runs, so matches can safely use the cache.
 func (b *bucket[T]) forEachFunc(matches func(key string, item *Item[T]) bool) bool {
-	lookup := b.lookup
-	b.RLock()
-	defer b.RUnlock()
-	for key, item := range lookup {
-		if !matches(key, item) {
+	for _, item := range b.items() {
+		if !matches(item.key, item) {
 			return false
 		}
 	}
 	return true
+}
+
+func (b *bucket[T]) items() []*Item[T] {
+	b.RLock()
+	defer b.RUnlock()
+	items := make([]*Item[T], 0, len(b.lookup))
+	for _, item := range b.lookup {
+		items = append(items, item)
+	}
+	return items
 }
 
 func (b *bucket[T]) get(key string) *Item[T] {
@@ -117,31 +125,28 @@ func (b *bucket[T]) deleteItem(item *Item[T]) {
 //     the actual deletion
 
 func (b *bucket[T]) deleteFunc(matches func(key string, item *Item[T]) bool, deletables chan *Item[T]) int {
-	lookup := b.lookup
-	items := make([]*Item[T], 0)
-
-	b.RLock()
-	for key, item := range lookup {
-		if matches(key, item) {
-			items = append(items, item)
+	items := b.items()
+	matched := items[:0]
+	for _, item := range items {
+		if matches(item.key, item) {
+			matched = append(matched, item)
 		}
 	}
-	b.RUnlock()
 
-	if len(items) == 0 {
+	if len(matched) == 0 {
 		// avoid the write lock if we can
 		return 0
 	}
 
-	// A matched item may have been replaced or removed after the read lock
-	// was released. Only delete (and report) items that are still the ones
+	// A matched item may have been replaced or removed since the items
+	// were collected. Only delete (and report) items that are still the ones
 	// stored under their key, so a replacement is never deleted in place of
 	// the item that actually matched.
-	deleted := items[:0]
+	deleted := matched[:0]
 	b.Lock()
-	for _, item := range items {
-		if lookup[item.key] == item {
-			delete(lookup, item.key)
+	for _, item := range matched {
+		if b.lookup[item.key] == item {
+			delete(b.lookup, item.key)
 			deleted = append(deleted, item)
 		}
 	}
