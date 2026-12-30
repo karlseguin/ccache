@@ -10,7 +10,17 @@ type SecondaryCache[T any] struct {
 // Get the secondary key.
 // The semantics are the same as for LayeredCache.Get
 func (s *SecondaryCache[T]) Get(secondary string) *Item[T] {
-	return s.bucket.get(secondary)
+	item := s.bucket.get(secondary)
+	if item == nil {
+		return nil
+	}
+	if !item.Expired() {
+		select {
+		case s.pCache.promotables <- item:
+		default:
+		}
+	}
+	return item
 }
 
 // Set the secondary key to a value.
