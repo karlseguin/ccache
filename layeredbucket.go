@@ -46,8 +46,7 @@ func (b *layeredBucket[T]) set(primary, secondary string, value T, duration time
 		b.buckets[primary] = bkt
 	}
 	b.Unlock()
-	item, existing := bkt.set(secondary, value, duration, track)
-	item.group = primary
+	item, existing := bkt.setWithGroup(primary, secondary, value, duration, track)
 	return item, existing
 }
 

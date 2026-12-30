@@ -3,8 +3,9 @@ package ccache
 import "time"
 
 type SecondaryCache[T any] struct {
-	bucket *bucket[T]
-	pCache *LayeredCache[T]
+	bucket  *bucket[T]
+	pCache  *LayeredCache[T]
+	primary string
 }
 
 // Get the secondary key.
@@ -16,7 +17,7 @@ func (s *SecondaryCache[T]) Get(secondary string) *Item[T] {
 // Set the secondary key to a value.
 // The semantics are the same as for LayeredCache.Set
 func (s *SecondaryCache[T]) Set(secondary string, value T, duration time.Duration) *Item[T] {
-	item, existing := s.bucket.set(secondary, value, duration, false)
+	item, existing := s.bucket.setWithGroup(s.primary, secondary, value, duration, false)
 	if existing != nil {
 		s.pCache.deletables <- existing
 	}
